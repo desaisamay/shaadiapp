@@ -29,6 +29,7 @@ class SupabaseAuthRepository private constructor(
             service.passwordGrant(body = SupabaseTokenRequest(email, password))
         }
         store.saveToken(resp.accessToken)
+        store.saveRefreshToken(resp.refreshToken)
         store.saveCredentials(email, "")
         // Best-effort: fetch and cache user id for downstream flows
         runCatching {
