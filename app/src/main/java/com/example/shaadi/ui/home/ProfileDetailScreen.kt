@@ -132,10 +132,22 @@ fun ProfileDetailScreen(navController: NavController, profileId: String?) {
                                             val authRetrofit = SupabaseApiClient.authedRetrofit(token)
                                             val authService = authRetrofit.create(SupabaseAuthService::class.java)
                                             authService.getUser().id
+                                        }.onSuccess { id ->
+                                            if (!id.isNullOrBlank()) {
+                                                uid = id
+                                                store.saveUserId(uid)
+                                            }
+                                        }.onFailure { e ->
+                                            if (e is retrofit2.HttpException && e.code() == 401) {
+                                                error = "Session expired. Please login again."
+                                                // Navigate to login
+                                                navController.navigate("login") { popUpTo("home") { inclusive = true } }
+                                                return@launch
+                                            }
                                         }
-                                        if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
-                                            uid = fetched.getOrNull()
-                                            store.saveUserId(uid)
+                                        if (uid.isNullOrBlank()) {
+                                            uid = JwtUtils.getUserIdFromToken(token)
+                                            if (!uid.isNullOrBlank()) store.saveUserId(uid)
                                         }
                                     }
                                     if (uid.isNullOrBlank()) {

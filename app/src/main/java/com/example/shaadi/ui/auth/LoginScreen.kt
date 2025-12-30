@@ -97,6 +97,8 @@ fun LoginScreen(navController: NavController) {
                                     }
                                 }
                                 if (userId != null) {
+                                    // Persist userId for downstream flows
+                                    store.saveUserId(userId)
                                     Log.i("LoginScreen", "Supabase auth on; preparing profile upsert for userId=$userId")
                                     val upsertResult = runCatching {
                                         // Fetch user metadata from Supabase Auth

@@ -1,33 +1,129 @@
 {
-    "version": "2.0.0",
-    "tasks": [
-        {
-            "label": "installDebug",
-            "type": "shell",
-            "command": "./gradlew installDebug",
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            },
-            "presentation": {
-                "reveal": "always",
-                "panel": "new"
-            },
-            "problemMatcher": []
-        },
-        {
-            "label": "assembleDebug",
-            "type": "shell",
-            "command": "./gradlew assembleDebug",
-            "group": "build",
-            "problemMatcher": []
-        },
-        {
-            "label": "clean",
-            "type": "shell",
-            "command": "./gradlew clean",
-            "group": "build",
-            "problemMatcher": []
-        }
-    ]
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "installDebug",
+			"type": "shell",
+			"command": "./gradlew installDebug",
+			"group": {
+				"kind": "build",
+				"isDefault": true
+			},
+			"presentation": {
+				"reveal": "always",
+				"panel": "new"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build",
+			"problemMatcher": []
+		},
+		{
+			"label": "clean",
+			"type": "shell",
+			"command": "./gradlew clean",
+			"group": "build",
+			"problemMatcher": []
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		},
+		{
+			"label": "assembleDebug",
+			"type": "shell",
+			"command": "./gradlew assembleDebug",
+			"group": "build"
+		}
+	]
 }

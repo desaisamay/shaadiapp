@@ -1,6 +1,10 @@
 package com.example.shaadi.ui.chat
 
 import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -30,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.example.shaadi.BuildConfig
@@ -42,6 +49,11 @@ import com.example.shaadi.network.InterestsService
 import com.example.shaadi.network.SupabaseRealtimeManager
 import com.example.shaadi.network.SupabaseRestApiClient
 import com.example.shaadi.util.JwtUtils
+import com.example.shaadi.data.unread.UnreadStore
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -53,13 +65,17 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
     val store = remember { CredentialStore(navController.context.applicationContext) }
     val messages = remember { mutableStateListOf<MessageDto>() }
     val input = remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
 
     val token = store.getToken()
     val myId = token?.let { JwtUtils.getUserIdFromToken(it) }
+    // Track resolved current user id; JWT parsing can be null sometimes
+    val myUserIdState = remember { mutableStateOf<String?>(myId) }
     val isRefreshing = remember { mutableStateOf(false) }
     val resolvedConversationId = remember { mutableStateOf(conversationId) }
     val realtimeManager = remember { SupabaseRealtimeManager(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
     var realtimeHandle by remember { mutableStateOf<SupabaseRealtimeManager.Handle?>(null) }
+    val unreadStore = remember { UnreadStore(navController.context.applicationContext) }
 
     fun refreshMessages() {
         val t = token
@@ -73,6 +89,15 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
                 svc.getMessages(conversationIdEq = "eq.$convo")
             }.onSuccess {
                 messages.clear(); messages.addAll(it)
+                if (messages.isNotEmpty()) {
+                    // Scroll to bottom after refresh to show latest
+                    scope.launch { listState.scrollToItem(messages.size - 1) }
+                    val convoId = resolvedConversationId.value
+                    val lastAt = messages.lastOrNull()?.createdAt
+                    if (!convoId.isNullOrBlank() && !lastAt.isNullOrBlank()) {
+                        unreadStore.setLastRead(convoId, lastAt)
+                    }
+                }
             }.onFailure {
                 snackbarHostState.showSnackbar(it.message ?: "Failed to refresh messages")
             }
@@ -89,18 +114,19 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
         var me = myId
         if (me.isNullOrBlank()) {
             val fetched = runCatching {
-                val authRetrofit = SupabaseApiClient.authedRetrofit(token!!)
+                val authRetrofit = SupabaseApiClient.authedRetrofit(token)
                 val authService = authRetrofit.create(SupabaseAuthService::class.java)
                 authService.getUser().id
             }
             if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
                 me = fetched.getOrNull()
+                myUserIdState.value = me
             }
         }
         val other = peerId
         if (!me.isNullOrBlank() && !other.isNullOrBlank()) {
             runCatching {
-                val retrofit = SupabaseRestApiClient.authedRetrofit(token!!)
+                val retrofit = SupabaseRestApiClient.authedRetrofit(token)
                 val svc = retrofit.create(InterestsService::class.java)
                 val filter = "(and(sender_id.eq.$other,receiver_id.eq.$me),and(sender_id.eq.$me,receiver_id.eq.$other))"
                 svc.listMyInterests(
@@ -123,10 +149,19 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
                 val retrofit = SupabaseRestApiClient.authedRetrofit(token)
                 val svc = retrofit.create(MessagesService::class.java)
                 val convo = resolvedConversationId.value ?: conversationId
-                Log.d("ChatScreen", "Initial load: convo=${convo} myId=${myId} peerId=${peerId}")
+                Log.d("ChatScreen", "Initial load: convo=${convo} myId=${myUserIdState.value} peerId=${peerId}")
                 svc.getMessages(conversationIdEq = "eq.$convo")
             }.onSuccess {
                 messages.clear(); messages.addAll(it)
+                if (messages.isNotEmpty()) {
+                    // On opening the chat, jump to the bottom (latest message)
+                    scope.launch { listState.scrollToItem(messages.size - 1) }
+                    val convoId = resolvedConversationId.value ?: conversationId
+                    val lastAt = messages.lastOrNull()?.createdAt
+                    if (!convoId.isNullOrBlank() && !lastAt.isNullOrBlank()) {
+                        unreadStore.setLastRead(convoId, lastAt)
+                    }
+                }
             }.onFailure {
                 snackbarHostState.showSnackbar(it.message ?: "Failed to load messages")
             }
@@ -136,14 +171,18 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
     androidx.compose.runtime.DisposableEffect(resolvedConversationId.value, token) {
         val convo = resolvedConversationId.value
         if (!token.isNullOrBlank() && !convo.isNullOrBlank()) {
-            Log.d("ChatScreen", "Subscribing: convo=${convo} myId=${myId} peerId=${peerId}")
+            Log.d("ChatScreen", "Subscribing: convo=${convo} myId=${myUserIdState.value} peerId=${peerId}")
             realtimeHandle = realtimeManager.subscribeToMessages(
-                userJwt = token!!,
-                conversationId = convo!!,
+                userJwt = token,
+                conversationId = convo,
                 onMessage = { msg ->
                     // Avoid duplicates: only add if not present by id+content+createdAt
                     val exists = messages.any { (it.id ?: "") == (msg.id ?: "") && it.content == msg.content && (it.createdAt ?: "") == (msg.createdAt ?: "") }
                     if (!exists) messages.add(msg)
+                    val created = msg.createdAt
+                    if (!created.isNullOrBlank()) {
+                        unreadStore.setLastRead(convo, created)
+                    }
                 },
                 onError = { e ->
                     scope.launch { snackbarHostState.showSnackbar("Realtime error: ${e.message ?: "unknown"}") }
@@ -157,21 +196,54 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Chat") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Chat") },
+                navigationIcon = {
+                    TextButton(onClick = {
+                        navController.previousBackStackEntry?.savedStateHandle?.set("targetTab", 2)
+                        navController.popBackStack()
+                    }) { Text("<") }
+                }
+            )
+        },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { paddingValues ->
         Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
             LazyColumn(
                 contentPadding = PaddingValues(12.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = listState
             ) {
                 items(messages, key = { it.id ?: it.createdAt ?: it.content }) { msg ->
-                    val isMine = msg.senderId == myId
+                    val isMine = msg.senderId == myUserIdState.value
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
-                    ) { Text(text = msg.content) }
+                    ) {
+                        val bubbleColor = if (isMine) Color(0xFFBDE3FF) else Color(0xFFEAEAEA)
+                        val bubbleShape = RoundedCornerShape(16.dp)
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = 280.dp)
+                                .background(color = bubbleColor, shape = bubbleShape)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Column(horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
+                                Text(text = msg.content, color = Color.Black)
+                                val time = formatTime(msg.createdAt)
+                                if (time.isNotEmpty()) {
+                                    Text(text = time, color = Color.DarkGray, modifier = Modifier.padding(top = 4.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(messages.size) {
+                if (messages.isNotEmpty()) {
+                    runCatching { listState.animateScrollToItem(messages.lastIndex) }
                 }
             }
 
@@ -197,7 +269,7 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
                             snackbarHostState.showSnackbar("Login required to send messages")
                             return@launch
                         }
-                        var me = myId
+                        var me = myUserIdState.value
                         if (me.isNullOrBlank()) {
                             val fetched = runCatching {
                                 val authRetrofit = SupabaseApiClient.authedRetrofit(t)
@@ -206,6 +278,7 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
                             }
                             if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
                                 me = fetched.getOrNull()
+                                myUserIdState.value = me
                             }
                         }
                         val other = peerId
@@ -222,8 +295,8 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
                                 MessageDto(
                                     id = null,
                                     conversationId = convo,
-                                    senderId = me!!,
-                                    receiverId = other!!,
+                                    senderId = me,
+                                    receiverId = other,
                                     content = text,
                                     createdAt = null
                                 )
@@ -245,4 +318,13 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
             }
         }
     }
+}
+
+private fun formatTime(createdAt: String?): String {
+    if (createdAt.isNullOrBlank()) return ""
+    // Expect ISO-8601 like 2025-12-22T02:50:58.422Z
+    val tIndex = createdAt.indexOf('T')
+    return if (tIndex != -1 && createdAt.length >= tIndex + 5 + 1) {
+        createdAt.substring(tIndex + 1, tIndex + 6)
+    } else ""
 }

@@ -33,6 +33,15 @@ class CredentialStore(context: Context) {
     fun getToken(): String? = prefs.getString(KEY_TOKEN, null)
     fun clearToken() { prefs.edit().remove(KEY_TOKEN).apply() }
 
+    fun saveRefreshToken(refreshToken: String?) {
+        if (refreshToken.isNullOrBlank()) {
+            prefs.edit().remove(KEY_REFRESH_TOKEN).apply()
+        } else {
+            prefs.edit().putString(KEY_REFRESH_TOKEN, refreshToken).apply()
+        }
+    }
+    fun getRefreshToken(): String? = prefs.getString(KEY_REFRESH_TOKEN, null)
+
     fun clear() {
         prefs.edit().clear().apply()
     }
@@ -61,6 +70,7 @@ class CredentialStore(context: Context) {
         private const val KEY_EMAIL = "email"
         private const val KEY_PASSWORD_HASH = "password_hash"
         private const val KEY_TOKEN = "auth_token"
+        private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_PENDING_IMAGE_URI = "pending_image_uri"
         private const val KEY_USER_ID = "user_id"
     }

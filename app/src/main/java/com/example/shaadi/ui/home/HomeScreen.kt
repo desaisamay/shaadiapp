@@ -1,12 +1,20 @@
 package com.example.shaadi.ui.home
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Divider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -19,12 +27,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import retrofit2.HttpException
+import com.example.shaadi.BuildConfig
 import com.example.shaadi.data.model.Profile
 import com.example.shaadi.data.profile.ProfilesRepository
 import com.example.shaadi.data.auth.CredentialStore
@@ -33,9 +49,11 @@ import com.example.shaadi.network.InterestsService
 import com.example.shaadi.network.InterestDto
 import com.example.shaadi.network.SupabaseApiClient
 import com.example.shaadi.network.SupabaseAuthService
+import com.example.shaadi.network.MessagesService
+import com.example.shaadi.network.SupabaseRealtimeManager
 import com.example.shaadi.util.JwtUtils
+import com.example.shaadi.data.unread.UnreadStore
 import kotlinx.coroutines.launch
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(navController: NavController) {
@@ -49,6 +67,108 @@ fun HomeScreen(navController: NavController) {
     val chats = remember { mutableStateListOf<InterestDto>() } // accepted interests act as conversations
     // Track the resolved current user id so we can correctly compute peer ids in the Chats list
     val myUserIdState = remember { mutableStateOf<String?>(null) }
+    // Cache for last message previews per conversation
+    val lastMessageByConvo = remember { mutableStateMapOf<String, String>() }
+    val lastMessageTimeByConvo = remember { mutableStateMapOf<String, String>() }
+    val unreadStore = remember { UnreadStore(navController.context.applicationContext) }
+    val realtimeManager = remember { SupabaseRealtimeManager(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
+    var realtimeHandle by remember { mutableStateOf<SupabaseRealtimeManager.Handle?>(null) }
+
+    suspend fun loadChats() {
+        val token = store.getToken() ?: return
+        // Resolve user id robustly
+        var uid: String? = null
+        runCatching {
+            val authRetrofit = SupabaseApiClient.authedRetrofit(token)
+            val authService = authRetrofit.create(SupabaseAuthService::class.java)
+            authService.getUser().id
+        }.onSuccess { id -> uid = id }
+        if (uid.isNullOrBlank()) {
+            uid = JwtUtils.getUserIdFromToken(token)
+        }
+        if (uid.isNullOrBlank()) {
+            snackbarHostState.showSnackbar("Unable to identify user for chats")
+            return
+        }
+        myUserIdState.value = uid
+        store.saveUserId(uid)
+        // Cache for later actions
+        store.saveUserId(uid)
+        val retrofit = SupabaseRestApiClient.authedRetrofit(token)
+        val svc = retrofit.create(InterestsService::class.java)
+        val msgSvc = retrofit.create(MessagesService::class.java)
+        val resp = runCatching {
+            // Order by created_at asc so the first item in a pair becomes canonical
+            svc.listMyInterestsResponse(
+                select = "*",
+                orFilter = "(sender_id.eq.$uid,receiver_id.eq.$uid)",
+                order = "created_at.asc",
+                status = "eq.accepted"
+            )
+        }
+        resp.onSuccess { r ->
+            if (r.isSuccessful) {
+                val list = r.body().orEmpty()
+                // Dedupe: collapse multiple accepted interests for the same pair into one canonical thread
+                val deduped = list
+                    .groupBy { d ->
+                        val a = minOf(d.senderId, d.receiverId)
+                        val b = maxOf(d.senderId, d.receiverId)
+                        "$a|$b"
+                    }
+                    .values
+                    .map { group ->
+                        group.minByOrNull { it.createdAt ?: it.updatedAt ?: "" } ?: group.first()
+                    }
+                chats.clear(); chats.addAll(deduped)
+                // Preload last message preview and timestamp for each conversation
+                deduped.forEach { convo ->
+                    val convoId = convo.id
+                    if (!convoId.isNullOrBlank()) {
+                        scope.launch {
+                            runCatching {
+                                msgSvc.getMessages(
+                                    conversationIdEq = "eq.$convoId",
+                                    order = "created_at.desc",
+                                    limit = "1"
+                                )
+                            }.onSuccess { msgs ->
+                                val top = msgs.firstOrNull()
+                                val preview = top?.content
+                                val lastAt = top?.createdAt
+                                if (preview != null) {
+                                    lastMessageByConvo[convoId] = preview
+                                }
+                                if (!lastAt.isNullOrBlank()) {
+                                    lastMessageTimeByConvo[convoId] = lastAt
+                                }
+                            }
+                        }
+                    }
+                }
+                if (list.isEmpty()) {
+                    snackbarHostState.showSnackbar("No chats yet")
+                }
+            } else {
+                val err = try { r.errorBody()?.string() } catch (_: Exception) { null }
+                snackbarHostState.showSnackbar("Load chats failed: http=${r.code()} ${err ?: ""}")
+            }
+        }.onFailure {
+            snackbarHostState.showSnackbar(it.message ?: "Failed to load chats")
+        }
+    }
+
+    // If navigating back from ChatScreen, switch to Chats tab
+    val targetTabFlow = navController.currentBackStackEntry?.savedStateHandle?.getStateFlow("targetTab", -1)
+    val targetTab by (targetTabFlow?.collectAsState() ?: remember { mutableStateOf(-1) })
+    LaunchedEffect(targetTab) {
+        if (targetTab == 2) {
+            currentTab.value = 2
+            // Ensure chats list is populated when returning via back
+            scope.launch { loadChats() }
+            navController.currentBackStackEntry?.savedStateHandle?.set("targetTab", -1)
+        }
+    }
 
     LaunchedEffect(Unit) {
         val result = repo.fetchProfiles(limit = 100)
@@ -66,6 +186,48 @@ fun HomeScreen(navController: NavController) {
                 )
             }
         }
+    }
+
+    // Global realtime: update last message preview/time for chats in real time
+    androidx.compose.runtime.DisposableEffect(store.getToken()) {
+        val token = store.getToken()
+        var unsub: (() -> Unit)? = null
+        if (!token.isNullOrBlank()) {
+            // Resolve my user id once for filtering
+            var uid = JwtUtils.getUserIdFromToken(token)
+            if (uid.isNullOrBlank()) {
+                // best-effort fallback; non-blocking for UI
+                scope.launch {
+                    runCatching {
+                        val authRetrofit = SupabaseApiClient.authedRetrofit(token)
+                        val authService = authRetrofit.create(SupabaseAuthService::class.java)
+                        authService.getUser().id
+                    }.onSuccess { id -> myUserIdState.value = id }
+                }
+            } else {
+                myUserIdState.value = uid
+            }
+            realtimeHandle = realtimeManager.subscribeToAllMessages(
+                userJwt = token,
+                onMessage = { msg ->
+                    val me = myUserIdState.value
+                    // Only process conversations that involve me
+                    if (me == null) return@subscribeToAllMessages
+                    if (msg.senderId != me && msg.receiverId != me) return@subscribeToAllMessages
+                    val convoId = msg.conversationId
+                    if (convoId.isNotBlank()) {
+                        if (msg.content.isNotBlank()) lastMessageByConvo[convoId] = msg.content
+                        msg.createdAt?.let { lastMessageTimeByConvo[convoId] = it }
+                    }
+                },
+                onError = { /* ignore and keep UI responsive */ }
+            )
+            unsub = {
+                realtimeHandle?.webSocket?.close(1000, "dispose")
+                realtimeHandle = null
+            }
+        }
+        onDispose { unsub?.invoke() }
     }
 
     Scaffold(
@@ -86,12 +248,14 @@ fun HomeScreen(navController: NavController) {
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             NavigationBar {
+                // Profiles tab
                 NavigationBarItem(
                     selected = currentTab.value == 0,
                     onClick = { currentTab.value = 0 },
                     label = { Text("Profiles") },
                     icon = {}
                 )
+                // Received tab
                 NavigationBarItem(
                     selected = currentTab.value == 1,
                     onClick = {
@@ -100,22 +264,20 @@ fun HomeScreen(navController: NavController) {
                         val token = store.getToken()
                         if (token != null) {
                             scope.launch {
-                                // Resolve user id robustly
-                                var uid = JwtUtils.getUserIdFromToken(token)
+                                var uid: String? = null
+                                runCatching {
+                                    val authRetrofit = SupabaseApiClient.authedRetrofit(token)
+                                    val authService = authRetrofit.create(SupabaseAuthService::class.java)
+                                    authService.getUser().id
+                                }.onSuccess { id -> uid = id }
                                 if (uid.isNullOrBlank()) {
-                                    val fetched = runCatching {
-                                        val authRetrofit = SupabaseApiClient.authedRetrofit(token)
-                                        val authService = authRetrofit.create(SupabaseAuthService::class.java)
-                                        authService.getUser().id
-                                    }
-                                    if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
-                                        uid = fetched.getOrNull()
-                                    }
+                                    uid = JwtUtils.getUserIdFromToken(token)
                                 }
                                 if (uid.isNullOrBlank()) {
                                     snackbarHostState.showSnackbar("Unable to identify user for interests")
                                 } else {
                                     myUserIdState.value = uid
+                                    store.saveUserId(uid)
                                     val retrofit = SupabaseRestApiClient.authedRetrofit(token)
                                     val svc = retrofit.create(InterestsService::class.java)
                                     val resp = runCatching {
@@ -148,72 +310,28 @@ fun HomeScreen(navController: NavController) {
                     label = { Text("Received") },
                     icon = {}
                 )
+                // Chats tab with unread indicator dot
                 NavigationBarItem(
                     selected = currentTab.value == 2,
                     onClick = {
                         currentTab.value = 2
-                        // Load accepted interests (chats)
-                        val token = store.getToken()
-                        if (token != null) {
-                            scope.launch {
-                                // Resolve user id robustly
-                                var uid = JwtUtils.getUserIdFromToken(token)
-                                if (uid.isNullOrBlank()) {
-                                    val fetched = runCatching {
-                                        val authRetrofit = SupabaseApiClient.authedRetrofit(token)
-                                        val authService = authRetrofit.create(SupabaseAuthService::class.java)
-                                        authService.getUser().id
-                                    }
-                                    if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
-                                        uid = fetched.getOrNull()
-                                    }
-                                }
-                                if (uid.isNullOrBlank()) {
-                                    snackbarHostState.showSnackbar("Unable to identify user for chats")
-                                } else {
-                                    myUserIdState.value = uid
-                                    val retrofit = SupabaseRestApiClient.authedRetrofit(token)
-                                    val svc = retrofit.create(InterestsService::class.java)
-                                    val resp = runCatching {
-                                        // Order by created_at asc so the first item in a pair becomes canonical
-                                        svc.listMyInterestsResponse(
-                                            select = "*",
-                                            orFilter = "(sender_id.eq.$uid,receiver_id.eq.$uid)",
-                                            order = "created_at.asc",
-                                            status = "eq.accepted"
-                                        )
-                                    }
-                                    resp.onSuccess { r ->
-                                        if (r.isSuccessful) {
-                                            val list = r.body().orEmpty()
-                                            // Dedupe: collapse multiple accepted interests for the same pair into one canonical thread
-                                            val deduped = list
-                                                .groupBy { d ->
-                                                    val a = minOf(d.senderId, d.receiverId)
-                                                    val b = maxOf(d.senderId, d.receiverId)
-                                                    "$a|$b"
-                                                }
-                                                .values
-                                                .map { group ->
-                                                    group.minByOrNull { it.createdAt ?: it.updatedAt ?: "" } ?: group.first()
-                                                }
-                                            chats.clear(); chats.addAll(deduped)
-                                            if (list.isEmpty()) {
-                                                snackbarHostState.showSnackbar("No chats yet")
-                                            }
-                                        } else {
-                                            val err = try { r.errorBody()?.string() } catch (_: Exception) { null }
-                                            snackbarHostState.showSnackbar("Load chats failed: http=${r.code()} ${err ?: ""}")
-                                        }
-                                    }.onFailure {
-                                        snackbarHostState.showSnackbar(it.message ?: "Failed to load chats")
-                                    }
-                                }
-                            }
-                        }
+                        scope.launch { loadChats() }
                     },
                     label = { Text("Chats") },
-                    icon = {}
+                    icon = {
+                        // Show a small blue dot if any conversation is unread
+                        val anyUnread = chats.any { it.id?.let { id ->
+                            val lastAt = lastMessageTimeByConvo[id]
+                            !lastAt.isNullOrBlank() && unreadStore.isUnread(id, lastAt)
+                        } == true }
+                        if (anyUnread) {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(color = Color(0xFF1E88E5), shape = CircleShape)
+                            )
+                        }
+                    }
                 )
             }
         }
@@ -227,23 +345,7 @@ fun HomeScreen(navController: NavController) {
                     items(profiles, key = { it.id }) { profile ->
                         ProfileCard(
                             profile = profile,
-                            onConnectClick = {
-                                val index = profiles.indexOf(profile)
-                                if (index != -1) {
-                                    profiles.removeAt(index)
-                                    scope.launch {
-                                        val result = snackbarHostState.showSnackbar(
-                                            message = "Selected ${profile.name}",
-                                            actionLabel = "Undo",
-                                            withDismissAction = true,
-                                            duration = SnackbarDuration.Short
-                                        )
-                                        if (result == SnackbarResult.ActionPerformed) {
-                                            profiles.add(index.coerceAtMost(profiles.size), profile)
-                                        }
-                                    }
-                                }
-                            },
+                            onConnectClick = { navController.navigate("profile/${profile.id}") },
                             onSkipClick = {
                                 val index = profiles.indexOf(profile)
                                 if (index != -1) {
@@ -291,20 +393,43 @@ fun HomeScreen(navController: NavController) {
                 }
             }
             2 -> {
-                LazyColumn(contentPadding = PaddingValues(16.dp), modifier = Modifier.padding(paddingValues)) {
-                    items(chats, key = { it.id ?: kotlin.random.Random.nextInt().toString() }) { convo ->
+                LazyColumn(contentPadding = PaddingValues(0.dp), modifier = Modifier.padding(paddingValues)) {
+                    itemsIndexed(chats, key = { _, it -> it.id ?: "${it.senderId}|${it.receiverId}" }) { index, convo ->
                         val me = myUserIdState.value ?: JwtUtils.getUserIdFromToken(store.getToken() ?: "")
                         val peer = if (!me.isNullOrBlank() && convo.senderId == me) convo.receiverId else convo.senderId
-                        Text(text = "Chat with: ${peer}")
-                        androidx.compose.material3.Button(onClick = {
-                            val convoId = convo.id
-                            if (convoId.isNullOrBlank() || peer.isNullOrBlank()) {
-                                scope.launch { snackbarHostState.showSnackbar("Missing chat info") }
-                            } else {
-                                navController.navigate("chat/${convoId}/${peer}")
+                        val convoId = convo.id
+                        Row(
+                            modifier = Modifier
+                                .clickable(enabled = !convoId.isNullOrBlank() && !peer.isNullOrBlank()) {
+                                    if (convoId.isNullOrBlank() || peer.isNullOrBlank()) {
+                                        scope.launch { snackbarHostState.showSnackbar("Missing chat info") }
+                                    } else {
+                                        navController.navigate("chat/${convoId}/${peer}")
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = peer ?: "", fontWeight = FontWeight.Bold)
+                                val preview = if (!convoId.isNullOrBlank()) lastMessageByConvo[convoId] else null
+                                Text(text = preview ?: "", color = Color.DarkGray)
                             }
-                        }) { Text("Open Chat") }
-                        Spacer(modifier = Modifier.padding(bottom = 12.dp))
+                            val lastAt = if (!convoId.isNullOrBlank()) lastMessageTimeByConvo[convoId] else null
+                            val showUnread = if (!convoId.isNullOrBlank() && !lastAt.isNullOrBlank()) {
+                                unreadStore.isUnread(convoId, lastAt)
+                            } else false
+                            if (showUnread) {
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .background(color = Color(0xFF1E88E5), shape = CircleShape)
+                                )
+                            }
+                        }
+                        if (index < chats.size - 1) {
+                            Divider(thickness = 1.dp, color = Color(0xFFDDDDDD))
+                        }
                     }
                 }
             }

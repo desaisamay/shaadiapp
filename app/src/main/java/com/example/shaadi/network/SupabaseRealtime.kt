@@ -140,4 +140,84 @@ class SupabaseRealtimeManager(
         val ws = client.newWebSocket(request, listener)
         return Handle(ws)
     }
+
+    /**
+     * Subscribes to ALL Postgres INSERT changes for `public.messages` without client-side conversation filtering.
+     * Useful for global badges/unread indicators.
+     */
+    fun subscribeToAllMessages(
+        userJwt: String,
+        onMessage: (MessageDto) -> Unit,
+        onError: (Throwable) -> Unit = { }
+    ): Handle {
+        val httpUrl = (supabaseUrl.trimEnd('/') + "/realtime/v1/websocket").toHttpUrl().newBuilder()
+            .addQueryParameter("apikey", supabaseAnonKey)
+            .addQueryParameter("vsn", "1.0.0")
+            .build()
+        val request = Request.Builder()
+            .url(httpUrl)
+            .header("Authorization", "Bearer $userJwt")
+            .build()
+
+        val listener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                val joinPayload = JSONObject().apply {
+                    put("topic", "realtime:public:messages")
+                    put("event", "phx_join")
+                    put("ref", "1")
+                    put("payload", JSONObject().apply {
+                        put("user_token", userJwt)
+                        put("config", JSONObject().apply {
+                            put("postgres_changes", org.json.JSONArray().apply {
+                                put(
+                                    JSONObject().apply {
+                                        put("event", "INSERT")
+                                        put("schema", "public")
+                                        put("table", "messages")
+                                    }
+                                )
+                            })
+                        })
+                    })
+                }
+                webSocket.send(joinPayload.toString())
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try {
+                    val root = JSONObject(text)
+                    val event = root.optString("event")
+                    if (event != "postgres_changes" && event != "INSERT" && event != "UPDATE") return
+                    val payload = root.optJSONObject("payload") ?: return
+                    val row = payload.optJSONObject("record")
+                        ?: payload.optJSONObject("new")
+                        ?: payload.optJSONObject("data")?.optJSONObject("record")
+                        ?: payload.optJSONObject("data")?.optJSONObject("new")
+                        ?: return
+                    val msg = MessageDto(
+                        id = optStringOrNull(row, "id"),
+                        conversationId = optStringOrNull(row, "conversation_id") ?: "",
+                        senderId = optStringOrNull(row, "sender_id") ?: "",
+                        receiverId = optStringOrNull(row, "receiver_id") ?: "",
+                        content = row.optString("content", ""),
+                        createdAt = optStringOrNull(row, "created_at")
+                    )
+                    onMessage(msg)
+                } catch (e: Exception) {
+                    onError(e)
+                }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, reason)
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                onError(t)
+            }
+        }
+
+        val ws = client.newWebSocket(request, listener)
+        return Handle(ws)
+    }
 }

@@ -83,18 +83,12 @@ fun ProfileCard(
                         )
                     }
                     
-                    IconButton(
+                    Button(
                         onClick = onConnectClick,
                         modifier = Modifier
-                            .size(64.dp)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), CircleShape)
+                            .height(48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Connect",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(32.dp)
-                        )
+                        Text("Show Details")
                     }
                 }
             }

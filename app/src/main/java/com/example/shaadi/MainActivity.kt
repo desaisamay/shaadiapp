@@ -16,6 +16,14 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private fun computeInitialRoute(): String? {
+        val convo = intent?.getStringExtra("conversation_id")
+        val peer = intent?.getStringExtra("peer_id")
+        return if (!convo.isNullOrBlank() && !peer.isNullOrBlank()) {
+            "chat/$convo/$peer"
+        } else null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -25,10 +33,18 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    ShaadiApp()
+                    ShaadiApp(initialRoute = computeInitialRoute())
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // Recompose with new initialRoute is tricky; a simple approach is to restart Activity.
+        // This keeps things reliable for deep links from notifications.
+        recreate()
     }
 }
 
