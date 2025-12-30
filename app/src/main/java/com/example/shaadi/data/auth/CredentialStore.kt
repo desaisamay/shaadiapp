@@ -47,11 +47,21 @@ class CredentialStore(context: Context) {
     fun getPendingImageUri(): String? = prefs.getString(KEY_PENDING_IMAGE_URI, null)
     fun clearPendingImageUri() { prefs.edit().remove(KEY_PENDING_IMAGE_URI).apply() }
 
+    fun saveUserId(userId: String?) {
+        if (userId.isNullOrBlank()) {
+            prefs.edit().remove(KEY_USER_ID).apply()
+        } else {
+            prefs.edit().putString(KEY_USER_ID, userId).apply()
+        }
+    }
+    fun getUserId(): String? = prefs.getString(KEY_USER_ID, null)
+
     companion object {
         private const val PREF_NAME = "secure_credentials"
         private const val KEY_EMAIL = "email"
         private const val KEY_PASSWORD_HASH = "password_hash"
         private const val KEY_TOKEN = "auth_token"
         private const val KEY_PENDING_IMAGE_URI = "pending_image_uri"
+        private const val KEY_USER_ID = "user_id"
     }
 }

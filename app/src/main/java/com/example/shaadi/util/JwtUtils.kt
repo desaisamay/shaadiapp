@@ -6,7 +6,8 @@ import com.squareup.moshi.Moshi
 
 object JwtUtils {
     data class JwtPayload(
-        @Json(name = "sub") val sub: String?
+        @Json(name = "sub") val sub: String?,
+        @Json(name = "user_id") val userId: String?
     )
 
     fun getUserIdFromToken(token: String): String? {
@@ -19,7 +20,7 @@ object JwtUtils {
             val json = String(decoded, Charsets.UTF_8)
             val moshi = Moshi.Builder().build()
             val adapter = moshi.adapter(JwtPayload::class.java)
-            adapter.fromJson(json)?.sub
+            adapter.fromJson(json)?.let { it.sub ?: it.userId }
         } catch (_: Exception) {
             null
         }

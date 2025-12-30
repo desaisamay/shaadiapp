@@ -124,9 +124,10 @@ fun ProfileDetailScreen(navController: NavController, profileId: String?) {
                                 error = "Please login to send interest"
                             } else {
                                 scope.launch {
-                                    var uid = JwtUtils.getUserIdFromToken(token)
+                                    // Resolve user id: cached → JWT → Supabase /user
+                                    var uid: String? = store.getUserId()
+                                    if (uid.isNullOrBlank()) uid = JwtUtils.getUserIdFromToken(token)
                                     if (uid.isNullOrBlank()) {
-                                        // Fallback to Supabase /auth/v1/user endpoint
                                         val fetched = runCatching {
                                             val authRetrofit = SupabaseApiClient.authedRetrofit(token)
                                             val authService = authRetrofit.create(SupabaseAuthService::class.java)
@@ -134,6 +135,7 @@ fun ProfileDetailScreen(navController: NavController, profileId: String?) {
                                         }
                                         if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
                                             uid = fetched.getOrNull()
+                                            store.saveUserId(uid)
                                         }
                                     }
                                     if (uid.isNullOrBlank()) {
@@ -147,7 +149,7 @@ fun ProfileDetailScreen(navController: NavController, profileId: String?) {
                                             val svc = retrofit.create(InterestsService::class.java)
                                             val body = InterestDto(
                                                 id = null,
-                                                senderId = uid!!,
+                                                senderId = uid,
                                                 receiverId = receiverId,
                                                 status = "pending",
                                                 createdAt = null,
