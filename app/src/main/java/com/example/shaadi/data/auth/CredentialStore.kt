@@ -65,6 +65,14 @@ class CredentialStore(context: Context) {
     }
     fun getUserId(): String? = prefs.getString(KEY_USER_ID, null)
 
+    fun saveThemeMode(mode: String?) {
+        val value = mode ?: "white"
+        prefs.edit().putString(KEY_THEME_MODE, value).apply()
+    }
+    fun getThemeMode(): String {
+        return prefs.getString(KEY_THEME_MODE, "white") ?: "white"
+    }
+
     companion object {
         private const val PREF_NAME = "secure_credentials"
         private const val KEY_EMAIL = "email"
@@ -73,5 +81,6 @@ class CredentialStore(context: Context) {
         private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_PENDING_IMAGE_URI = "pending_image_uri"
         private const val KEY_USER_ID = "user_id"
+        private const val KEY_THEME_MODE = "theme_mode"
     }
 }

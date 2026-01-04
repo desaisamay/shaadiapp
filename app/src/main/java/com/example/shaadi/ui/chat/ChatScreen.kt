@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Divider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.example.shaadi.ui.theme.ShaadiGold
+import com.example.shaadi.ui.components.GradientButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,24 +114,28 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
             return@LaunchedEffect
         }
         // Resolve canonical conversation id for the pair to avoid duplicates
-        var me = myId
-        if (me.isNullOrBlank()) {
+        val meInitial = myId
+        val meResolved: String? = if (!meInitial.isNullOrBlank()) {
+            meInitial
+        } else {
             val fetched = runCatching {
                 val authRetrofit = SupabaseApiClient.authedRetrofit(token)
                 val authService = authRetrofit.create(SupabaseAuthService::class.java)
                 authService.getUser().id
             }
             if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
-                me = fetched.getOrNull()
-                myUserIdState.value = me
-            }
+                val id = fetched.getOrNull()
+                myUserIdState.value = id
+                id
+            } else null
         }
         val other = peerId
-        if (!me.isNullOrBlank() && !other.isNullOrBlank()) {
+        if (!meResolved.isNullOrBlank() && !other.isNullOrBlank()) {
             runCatching {
                 val retrofit = SupabaseRestApiClient.authedRetrofit(token)
                 val svc = retrofit.create(InterestsService::class.java)
-                val filter = "(and(sender_id.eq.$other,receiver_id.eq.$me),and(sender_id.eq.$me,receiver_id.eq.$other))"
+                val meVal = requireNotNull(meResolved)
+                val filter = "(and(sender_id.eq.$other,receiver_id.eq.$meVal),and(sender_id.eq.$meVal,receiver_id.eq.$other))"
                 svc.listMyInterests(
                     select = "id,sender_id,receiver_id,created_at",
                     orFilter = filter,
@@ -197,15 +204,18 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Chat") },
-                navigationIcon = {
-                    TextButton(onClick = {
-                        navController.previousBackStackEntry?.savedStateHandle?.set("targetTab", 2)
-                        navController.popBackStack()
-                    }) { Text("<") }
-                }
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("Chat") },
+                    navigationIcon = {
+                        TextButton(onClick = {
+                            navController.previousBackStackEntry?.savedStateHandle?.set("targetTab", 2)
+                            navController.popBackStack()
+                        }) { Text("<") }
+                    }
+                )
+                Divider(color = ShaadiGold, thickness = 1.dp)
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { paddingValues ->
@@ -255,66 +265,76 @@ fun ChatScreen(navController: NavController, conversationId: String?, peerId: St
                     placeholder = { Text("Type a message") }
                 )
                 Spacer(modifier = Modifier.size(8.dp))
-                Button(onClick = { refreshMessages() }) { Text(if (isRefreshing.value) "Refreshing..." else "Refresh") }
+                GradientButton(
+                    text = if (isRefreshing.value) "Refreshing..." else "Refresh",
+                    onClick = { refreshMessages() }
+                )
                 Spacer(modifier = Modifier.size(8.dp))
-                Button(onClick = {
-                    scope.launch {
+                GradientButton(
+                    text = "Send",
+                    onClick = {
                         val text = input.value.trim()
                         if (text.isEmpty()) {
-                            snackbarHostState.showSnackbar("Message is empty")
-                            return@launch
+                            scope.launch { snackbarHostState.showSnackbar("Message is empty") }
+                            return@GradientButton
                         }
                         val t = token
                         if (t.isNullOrBlank()) {
-                            snackbarHostState.showSnackbar("Login required to send messages")
-                            return@launch
+                            scope.launch { snackbarHostState.showSnackbar("Login required to send messages") }
+                            return@GradientButton
                         }
-                        var me = myUserIdState.value
-                        if (me.isNullOrBlank()) {
-                            val fetched = runCatching {
-                                val authRetrofit = SupabaseApiClient.authedRetrofit(t)
-                                val authService = authRetrofit.create(SupabaseAuthService::class.java)
-                                authService.getUser().id
-                            }
-                            if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
-                                me = fetched.getOrNull()
-                                myUserIdState.value = me
-                            }
-                        }
-                        val other = peerId
-                        val convo = resolvedConversationId.value ?: conversationId
-                        if (me.isNullOrBlank() || other.isNullOrBlank() || convo.isNullOrBlank()) {
-                            snackbarHostState.showSnackbar("Unable to identify the user")
-                            return@launch
-                        }
-                        Log.d("ChatScreen", "Sending: convo=${convo} sender=${me} receiver=${other} content=\"${text}\"")
-                        runCatching {
-                            val retrofit = SupabaseRestApiClient.authedRetrofit(t)
-                            val svc = retrofit.create(MessagesService::class.java)
-                            svc.sendMessage(
-                                MessageDto(
-                                    id = null,
-                                    conversationId = convo,
-                                    senderId = me,
-                                    receiverId = other,
-                                    content = text,
-                                    createdAt = null
-                                )
-                            )
-                        }.onSuccess { resp ->
-                            if (resp.isSuccessful) {
-                                input.value = ""
-                                // Realtime will deliver the insert; optionally do a one-shot refresh as backup
-                                refreshMessages()
+                        scope.launch {
+                            val meInitial = myUserIdState.value
+                            val meFinal: String? = if (!meInitial.isNullOrBlank()) {
+                                meInitial
                             } else {
-                                val err = try { resp.errorBody()?.string() } catch (_: Exception) { null }
-                                snackbarHostState.showSnackbar("Send failed: http=${resp.code()} ${err ?: ""}")
+                                val fetched = runCatching {
+                                    val authRetrofit = SupabaseApiClient.authedRetrofit(t)
+                                    val authService = authRetrofit.create(SupabaseAuthService::class.java)
+                                    authService.getUser().id
+                                }
+                                if (fetched.isSuccess && !fetched.getOrNull().isNullOrBlank()) {
+                                    val v = fetched.getOrNull()
+                                    myUserIdState.value = v
+                                    v
+                                } else null
                             }
-                        }.onFailure {
-                            snackbarHostState.showSnackbar(it.message ?: "Failed to send message")
+                            val other = peerId
+                            val convo = resolvedConversationId.value ?: conversationId
+                            if (meFinal.isNullOrBlank() || other.isNullOrBlank() || convo.isNullOrBlank()) {
+                                snackbarHostState.showSnackbar("Unable to identify the user")
+                                return@launch
+                            }
+                                val senderId: String = requireNotNull(meFinal)
+                                val receiverId: String = requireNotNull(other)
+                                val convoId: String = requireNotNull(convo)
+                            runCatching {
+                                val retrofit = SupabaseRestApiClient.authedRetrofit(t)
+                                val svc = retrofit.create(MessagesService::class.java)
+                                svc.sendMessage(
+                                    MessageDto(
+                                        id = null,
+                                        conversationId = convoId,
+                                        senderId = senderId,
+                                        receiverId = receiverId,
+                                        content = text,
+                                        createdAt = null
+                                    )
+                                )
+                            }.onSuccess { resp ->
+                                if (resp.isSuccessful) {
+                                    input.value = ""
+                                    refreshMessages()
+                                } else {
+                                    val err = try { resp.errorBody()?.string() } catch (_: Exception) { null }
+                                    snackbarHostState.showSnackbar("Send failed: http=${resp.code()} ${err ?: ""}")
+                                }
+                            }.onFailure {
+                                snackbarHostState.showSnackbar(it.message ?: "Failed to send message")
+                            }
                         }
                     }
-                }) { Text("Send") }
+                )
             }
         }
     }

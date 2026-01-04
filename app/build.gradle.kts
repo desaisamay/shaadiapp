@@ -48,6 +48,13 @@ android {
         }
     }
 
+    // Include images folder as app assets so Logo.png can be loaded at runtime
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs("src/main/assets", "src/main/images")
+        }
+    }
+
     // Inject API config from local.properties (not checked-in)
     val props = Properties()
     val localPropsFile = rootProject.file("local.properties")

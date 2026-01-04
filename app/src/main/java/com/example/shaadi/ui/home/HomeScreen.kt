@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -36,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -54,6 +58,9 @@ import com.example.shaadi.network.SupabaseRealtimeManager
 import com.example.shaadi.util.JwtUtils
 import com.example.shaadi.data.unread.UnreadStore
 import kotlinx.coroutines.launch
+import com.example.shaadi.ui.theme.Gradients
+import com.example.shaadi.ui.components.GradientButton
+import com.example.shaadi.ui.theme.ShaadiGold
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(navController: NavController) {
@@ -232,28 +239,82 @@ fun HomeScreen(navController: NavController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Shaadi") },
-                actions = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        store.clearToken()
-                        store.clearPendingImageUri()
-                        navController.navigate("login") {
-                            popUpTo("home") { inclusive = true }
-                        }
-                    }) { Text("Logout") }
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier.background(brush = Gradients.PrimaryHorizontal)
+                ) {
+                TopAppBar(
+                    title = { Text("Blynd Chat") },
+                    actions = {
+                        androidx.compose.material3.TextButton(
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                            onClick = {
+                            store.clearToken()
+                            store.clearPendingImageUri()
+                            navController.navigate("login") {
+                                popUpTo("home") { inclusive = true }
+                            }
+                        }) { Text("Logout") }
+                        androidx.compose.material3.TextButton(
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                            onClick = {
+                            navController.navigate("settings")
+                        }) { Text("Settings") }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = Color.White,
+                        actionIconContentColor = Color.White
+                    )
+                )
                 }
-            )
+                Divider(color = ShaadiGold, thickness = 1.dp)
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            NavigationBar {
+            Column {
+                // Thin, wide gold indicator for selected tab at the top of the footer
+                Row(modifier = Modifier.background(Color.Transparent)) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .weight(1f)
+                                .height(6.dp)
+                            .background(if (currentTab.value == 0) ShaadiGold else Color.Transparent)
+                    )
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .weight(1f)
+                                .height(6.dp)
+                            .background(if (currentTab.value == 1) ShaadiGold else Color.Transparent)
+                    )
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .weight(1f)
+                                .height(6.dp)
+                            .background(if (currentTab.value == 2) ShaadiGold else Color.Transparent)
+                    )
+                }
+                NavigationBar(
+                    modifier = Modifier
+                        .background(Color(0xFF2B2B2B))
+                        .height(48.dp),
+                        containerColor = Color(0xFF2B2B2B),
+                        tonalElevation = 0.dp
+                ) {
                 // Profiles tab
                 NavigationBarItem(
                     selected = currentTab.value == 0,
                     onClick = { currentTab.value = 0 },
-                    label = { Text("Profiles") },
-                    icon = {}
+                        label = { Text("Profiles") },
+                        icon = {},
+                        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color.White,
+                            unselectedIconColor = Color.White,
+                            unselectedTextColor = Color.White,
+                            indicatorColor = Color.Transparent
+                        )
                 )
                 // Received tab
                 NavigationBarItem(
@@ -307,8 +368,15 @@ fun HomeScreen(navController: NavController) {
                             }
                         }
                     },
-                    label = { Text("Received") },
-                    icon = {}
+                        label = { Text("Received") },
+                        icon = {},
+                        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color.White,
+                            unselectedIconColor = Color.White,
+                            unselectedTextColor = Color.White,
+                            indicatorColor = Color.Transparent
+                        )
                 )
                 // Chats tab with unread indicator dot
                 NavigationBarItem(
@@ -317,8 +385,8 @@ fun HomeScreen(navController: NavController) {
                         currentTab.value = 2
                         scope.launch { loadChats() }
                     },
-                    label = { Text("Chats") },
-                    icon = {
+                        label = { Text("Chats") },
+                        icon = {
                         // Show a small blue dot if any conversation is unread
                         val anyUnread = chats.any { it.id?.let { id ->
                             val lastAt = lastMessageTimeByConvo[id]
@@ -331,15 +399,23 @@ fun HomeScreen(navController: NavController) {
                                     .background(color = Color(0xFF1E88E5), shape = CircleShape)
                             )
                         }
-                    }
+                        },
+                        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color.White,
+                            unselectedIconColor = Color.White,
+                            unselectedTextColor = Color.White,
+                            indicatorColor = Color.Transparent
+                        )
                 )
+                }
             }
         }
     ) { paddingValues ->
         when (currentTab.value) {
             0 -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier.padding(paddingValues)
                 ) {
                     items(profiles, key = { it.id }) { profile ->
@@ -369,7 +445,7 @@ fun HomeScreen(navController: NavController) {
                 }
             }
             1 -> {
-                LazyColumn(contentPadding = PaddingValues(16.dp), modifier = Modifier.padding(paddingValues)) {
+                LazyColumn(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp), modifier = Modifier.padding(paddingValues)) {
                     items(received, key = { it.id ?: kotlin.random.Random.nextInt().toString() }) { interest ->
                         Text(text = "From: ${interest.senderId}")
                         androidx.compose.material3.Button(onClick = {
@@ -396,12 +472,12 @@ fun HomeScreen(navController: NavController) {
                 LazyColumn(contentPadding = PaddingValues(0.dp), modifier = Modifier.padding(paddingValues)) {
                     itemsIndexed(chats, key = { _, it -> it.id ?: "${it.senderId}|${it.receiverId}" }) { index, convo ->
                         val me = myUserIdState.value ?: JwtUtils.getUserIdFromToken(store.getToken() ?: "")
-                        val peer = if (!me.isNullOrBlank() && convo.senderId == me) convo.receiverId else convo.senderId
+                        val peer: String = if (!me.isNullOrBlank() && convo.senderId == me) convo.receiverId else convo.senderId
                         val convoId = convo.id
                         Row(
                             modifier = Modifier
-                                .clickable(enabled = !convoId.isNullOrBlank() && !peer.isNullOrBlank()) {
-                                    if (convoId.isNullOrBlank() || peer.isNullOrBlank()) {
+                                .clickable(enabled = !convoId.isNullOrBlank() && peer.isNotBlank()) {
+                                    if (convoId.isNullOrBlank() || peer.isBlank()) {
                                         scope.launch { snackbarHostState.showSnackbar("Missing chat info") }
                                     } else {
                                         navController.navigate("chat/${convoId}/${peer}")
@@ -411,7 +487,7 @@ fun HomeScreen(navController: NavController) {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = peer ?: "", fontWeight = FontWeight.Bold)
+                                Text(text = peer, fontWeight = FontWeight.Bold)
                                 val preview = if (!convoId.isNullOrBlank()) lastMessageByConvo[convoId] else null
                                 Text(text = preview ?: "", color = Color.DarkGray)
                             }

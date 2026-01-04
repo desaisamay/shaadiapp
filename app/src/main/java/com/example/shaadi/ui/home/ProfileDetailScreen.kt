@@ -22,6 +22,7 @@ import com.example.shaadi.network.SupabaseApiClient
 import com.example.shaadi.network.SupabaseAuthService
 import com.example.shaadi.util.JwtUtils
 import kotlinx.coroutines.launch
+import com.example.shaadi.ui.components.GradientButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,75 +116,73 @@ fun ProfileDetailScreen(navController: NavController, profileId: String?) {
                 
                     Spacer(modifier = Modifier.height(32.dp))
                 
-                    Button(
-                        onClick = {
-                            info = null; error = null
-                            val token = store.getToken()
-                            val receiverId = p.id
-                            if (token.isNullOrBlank()) {
-                                error = "Please login to send interest"
-                            } else {
-                                scope.launch {
-                                    // Resolve user id: cached → JWT → Supabase /user
-                                    var uid: String? = store.getUserId()
-                                    if (uid.isNullOrBlank()) uid = JwtUtils.getUserIdFromToken(token)
-                                    if (uid.isNullOrBlank()) {
-                                        val fetched = runCatching {
-                                            val authRetrofit = SupabaseApiClient.authedRetrofit(token)
-                                            val authService = authRetrofit.create(SupabaseAuthService::class.java)
-                                            authService.getUser().id
-                                        }.onSuccess { id ->
-                                            if (!id.isNullOrBlank()) {
-                                                uid = id
-                                                store.saveUserId(uid)
-                                            }
-                                        }.onFailure { e ->
-                                            if (e is retrofit2.HttpException && e.code() == 401) {
-                                                error = "Session expired. Please login again."
-                                                // Navigate to login
-                                                navController.navigate("login") { popUpTo("home") { inclusive = true } }
-                                                return@launch
-                                            }
+                    GradientButton(text = "Send Interest", onClick = {
+                        info = null; error = null
+                        val token = store.getToken()
+                        val receiverId = p.id
+                        if (token.isNullOrBlank()) {
+                            error = "Please login to send interest"
+                        } else {
+                            scope.launch {
+                                // Resolve user id: cached → JWT → Supabase /user
+                                var uid: String? = store.getUserId()
+                                if (uid.isNullOrBlank()) uid = JwtUtils.getUserIdFromToken(token)
+                                if (uid.isNullOrBlank()) {
+                                    runCatching {
+                                        val authRetrofit = SupabaseApiClient.authedRetrofit(token)
+                                        val authService = authRetrofit.create(SupabaseAuthService::class.java)
+                                        authService.getUser().id
+                                    }.onSuccess { id ->
+                                        if (!id.isNullOrBlank()) {
+                                            uid = id
+                                            store.saveUserId(uid)
                                         }
-                                        if (uid.isNullOrBlank()) {
-                                            uid = JwtUtils.getUserIdFromToken(token)
-                                            if (!uid.isNullOrBlank()) store.saveUserId(uid)
+                                    }.onFailure { e ->
+                                        if (e is retrofit2.HttpException && e.code() == 401) {
+                                            error = "Session expired. Please login again."
+                                            // Navigate to login
+                                            navController.navigate("login") { popUpTo("home") { inclusive = true } }
+                                            return@launch
                                         }
                                     }
                                     if (uid.isNullOrBlank()) {
-                                        error = "Unable to identify user"
+                                        uid = JwtUtils.getUserIdFromToken(token)
+                                        if (!uid.isNullOrBlank()) store.saveUserId(uid)
+                                    }
+                                }
+                                if (uid.isNullOrBlank()) {
+                                    error = "Unable to identify user"
+                                } else {
+                                    if (uid == receiverId) {
+                                        error = "You cannot send interest to yourself"
                                     } else {
-                                        if (uid == receiverId) {
-                                            error = "You cannot send interest to yourself"
-                                        } else {
-                                        runCatching {
-                                            val retrofit = SupabaseRestApiClient.authedRetrofit(token)
-                                            val svc = retrofit.create(InterestsService::class.java)
-                                            val body = InterestDto(
-                                                id = null,
-                                                senderId = uid,
-                                                receiverId = receiverId,
-                                                status = "pending",
-                                                createdAt = null,
-                                                updatedAt = null
-                                            )
-                                            val resp = svc.sendInterest(body)
-                                            if (!resp.isSuccessful) {
-                                                val err = try { resp.errorBody()?.string() } catch (_: Exception) { null }
-                                                throw IllegalStateException("Interest send failed: http=${resp.code()} ${err ?: ""}")
-                                            }
-                                        }.onSuccess {
-                                            info = "Interest sent"
-                                        }.onFailure {
-                                            error = it.message ?: "Failed to send interest"
+                                    val sender: String = requireNotNull(uid)
+                                    runCatching {
+                                        val retrofit = SupabaseRestApiClient.authedRetrofit(token)
+                                        val svc = retrofit.create(InterestsService::class.java)
+                                        val body = InterestDto(
+                                            id = null,
+                                            senderId = sender,
+                                            receiverId = receiverId,
+                                            status = "pending",
+                                            createdAt = null,
+                                            updatedAt = null
+                                        )
+                                        val resp = svc.sendInterest(body)
+                                        if (!resp.isSuccessful) {
+                                            val err = try { resp.errorBody()?.string() } catch (_: Exception) { null }
+                                            throw IllegalStateException("Interest send failed: http=${resp.code()} ${err ?: ""}")
                                         }
-                                        }
+                                    }.onSuccess {
+                                        info = "Interest sent"
+                                    }.onFailure {
+                                        error = it.message ?: "Failed to send interest"
+                                    }
                                     }
                                 }
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Send Interest") }
+                        }
+                    }, modifier = Modifier.fillMaxWidth())
 
                     if (info != null) {
                         Spacer(modifier = Modifier.height(8.dp))

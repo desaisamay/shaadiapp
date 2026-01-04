@@ -14,12 +14,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.shaadi.data.model.Profile
+import com.example.shaadi.ui.theme.ShaadiGold
 
 @Composable
 fun ProfileCard(
@@ -31,9 +34,10 @@ fun ProfileCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            .padding(8.dp),
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+        border = BorderStroke(1.dp, ShaadiGold)
     ) {
         Column {
             Box(modifier = Modifier.height(300.dp).fillMaxWidth()) {
@@ -44,8 +48,7 @@ fun ProfileCard(
                     contentScale = ContentScale.Crop
                 )
             }
-            
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
                 Text(
                     text = "${profile.name}, ${profile.age}",
                     style = MaterialTheme.typography.headlineSmall,

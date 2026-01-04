@@ -11,6 +11,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.compose.ui.platform.LocalContext
+import com.example.shaadi.ui.components.GradientButton
 import com.example.shaadi.BuildConfig
 import com.example.shaadi.data.auth.LocalAuthRepository
 import com.example.shaadi.data.auth.RemoteAuthRepository
@@ -83,7 +84,7 @@ fun SignupScreen(navController: NavController) {
         Spacer(modifier = Modifier.height(16.dp))
         // Photo picker
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { pickImageLauncher.launch("image/*") }) { Text("Select Photo") }
+            GradientButton(text = "Select Photo", onClick = { pickImageLauncher.launch("image/*") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.width(12.dp))
             Text(text = selectedImageUri?.lastPathSegment ?: "No file selected")
         }
@@ -109,7 +110,8 @@ fun SignupScreen(navController: NavController) {
             Spacer(modifier = Modifier.height(12.dp))
         }
 
-        Button(
+        GradientButton(
+            text = "Sign Up",
             onClick = {
                 error = null
                 success = null
@@ -161,7 +163,7 @@ fun SignupScreen(navController: NavController) {
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Sign Up") }
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
         TextButton(onClick = { navController.popBackStack() }) { Text("Already have an account? Login") }

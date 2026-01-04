@@ -124,6 +124,20 @@
 			"type": "shell",
 			"command": "./gradlew assembleDebug",
 			"group": "build"
+		},
+		{
+			"label": "installAndLaunchEmulator1",
+			"type": "shell",
+			"command": "./gradlew installDebug && adb -s emulator-5554 shell am start -n com.blindchat.app/com.example.shaadi.MainActivity",
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "launchEmulator1",
+			"type": "shell",
+			"command": "adb -s emulator-5554 shell am start -n com.blindchat.app/com.example.shaadi.MainActivity",
+			"problemMatcher": [],
+			"group": "build"
 		}
 	]
 }

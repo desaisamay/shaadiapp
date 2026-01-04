@@ -27,7 +27,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            ShaadiCloneTheme {
+            val mode = com.example.shaadi.data.auth.CredentialStore(applicationContext).getThemeMode()
+            ShaadiCloneTheme(themeMode = mode, dynamicColor = false) {
                 // A surface container using the 'background' color from the theme
                 Surface(
                     modifier = Modifier.fillMaxSize(),

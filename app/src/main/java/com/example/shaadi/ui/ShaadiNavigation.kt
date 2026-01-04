@@ -11,6 +11,7 @@ import com.example.shaadi.ui.auth.SignupScreen
 import com.example.shaadi.ui.home.HomeScreen
 import com.example.shaadi.ui.home.ProfileDetailScreen
 import com.example.shaadi.ui.chat.ChatScreen
+import com.example.shaadi.ui.settings.SettingsScreen
 
 @Composable
 fun ShaadiApp(initialRoute: String? = null) {
@@ -31,6 +32,9 @@ fun ShaadiApp(initialRoute: String? = null) {
             }
         composable("home") {
             HomeScreen(navController = navController)
+        }
+        composable("settings") {
+            SettingsScreen(navController = navController)
         }
         composable("profile/{profileId}") { backStackEntry ->
             val profileId = backStackEntry.arguments?.getString("profileId")

@@ -31,6 +31,15 @@ interface ProfilesService {
         @Query("limit") limit: Int? = null
     ): List<ProfileDto>
 
+    // Fetch a single profile by id using PostgREST filter (e.g., id=eq.<uid>)
+    @Headers("Accept: application/json")
+    @GET("profiles")
+    suspend fun getProfilesById(
+        @Query("id") idEq: String,
+        @Query("select") select: String = "*",
+        @Query("limit") limit: Int? = 1
+    ): List<ProfileDto>
+
     @JsonClass(generateAdapter = true)
     data class ProfileUpsertDto(
         val id: String,
